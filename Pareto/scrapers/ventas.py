@@ -32,6 +32,13 @@ def _normalizar_fecha(fecha_str: str, plantilla) -> str:
     return fecha_str
 
 
+def _construir_answers(prompt: dict, valor: str):
+    """Si el campo answers ya es un string, devuelve el valor directo; si no, lista de dicts."""
+    if isinstance(prompt.get("answers"), str):
+        return valor
+    return [{"value": valor}]
+
+
 # ── API helpers ───────────────────────────────────────────
 
 async def _login(client: httpx.AsyncClient, usuario: str, clave: str) -> str:
@@ -64,13 +71,22 @@ async def _project_id(client: httpx.AsyncClient, token: str) -> str:
 async def _aplicar_prompts(client, token, project_id, instance_id, fecha_ini, fecha_fin):
     hdrs = {"X-MSTR-AuthToken": token, "X-MSTR-ProjectID": project_id,
             "Content-Type": "application/json"}
+
+    # Intentar primero endpoint /documents/, con fallback a /dossiers/
+    prompts = None
     resp = await client.get(
         f"{API}/documents/{DOC_ID}/instances/{instance_id}/prompts", headers=hdrs)
-    if resp.status_code != 200:
-        return
-    prompts = resp.json()
+    if resp.status_code == 200:
+        prompts = resp.json()
+    else:
+        resp2 = await client.get(
+            f"{API}/dossiers/{DOC_ID}/instances/{instance_id}", headers=hdrs)
+        if resp2.status_code == 200:
+            prompts = resp2.json().get("promptsInfo", {}).get("prompts", [])
+
     if not prompts:
         return
+
     respuestas = []
     for p in prompts:
         nombre    = (p.get("name") or "").lower()
@@ -80,11 +96,13 @@ async def _aplicar_prompts(client, token, project_id, instance_id, fecha_ini, fe
         data_type = (p.get("dataType") or "").upper()
         es_fecha  = data_type == "DATE" or "fecha" in nombre or "date" in nombre
         if es_fecha and any(k in nombre for k in ("inicial", "inicio", "from", "start")):
+            valor = _normalizar_fecha(fecha_ini, plantilla)
             respuestas.append({"key": pid, "type": tipo,
-                               "answers": [{"value": _normalizar_fecha(fecha_ini, plantilla)}]})
+                               "answers": _construir_answers(p, valor)})
         elif es_fecha and any(k in nombre for k in ("final", "fin", "to", "end")):
+            valor = _normalizar_fecha(fecha_fin, plantilla)
             respuestas.append({"key": pid, "type": tipo,
-                               "answers": [{"value": _normalizar_fecha(fecha_fin, plantilla)}]})
+                               "answers": _construir_answers(p, valor)})
     if respuestas:
         await client.put(
             f"{API}/documents/{DOC_ID}/instances/{instance_id}/prompts/answers",
@@ -130,6 +148,12 @@ async def _aplicar_selector(client, token, project_id, instance_id):
     endpoint = (f"{API}/dossier/{DOC_ID}/instance/{instance_id}"
                 f"/page/K53--K46/instance/{instance_id}?selectors={SELECTOR_COLUMNAS_ID}")
     resp = await client.get(endpoint, headers=hdrs)
+    if resp.status_code == 202:
+        for _ in range(30):
+            await asyncio.sleep(0.5)
+            resp = await client.get(endpoint, headers=hdrs)
+            if resp.status_code != 202:
+                break
     if resp.status_code != 200:
         raise RuntimeError(f"Selector GET ({resp.status_code})")
     data = resp.json()
