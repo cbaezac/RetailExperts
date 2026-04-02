@@ -31,7 +31,7 @@ CLIENTES = [
     {
         "nombre":  "Kuna",
         "usuario": "jolivosr",
-        "clave":   "2D*PaDi.7777",
+        "clave":   "2A*OliJos.mSTR83",
     },
     # ── Agrega más marcas aquí con el mismo formato ──
     # {
