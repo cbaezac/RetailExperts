@@ -1,0 +1,27 @@
+# Data files
+*.csv
+*.tsv
+
+# Spreadsheets
+*.xls
+*.xlsx
+*.xlsm
+*.ods
+
+# Images / photos
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.bmp
+*.tif
+*.tiff
+*.heic
+*.heif
+
+# OS files
+.DS_Store
+
+# Env / cache
+.env
+.cache/
