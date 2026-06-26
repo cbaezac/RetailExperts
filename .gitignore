@@ -25,3 +25,5 @@
 # Env / cache
 .env
 .cache/
+cookie.txt
+network_captures/
